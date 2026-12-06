@@ -1,0 +1,157 @@
+<!DOCTYPE html>
+<html lang="bn">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>শাহী মসজিদ জামিয়া কওমিয়া মাদ্রাসা</title>
+<link href="https://fonts.googleapis.com/css2?family=Hind+Siliguri:wght@400;500;600;700&display=swap" rel="stylesheet">
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"></script>
+<style>
+:root{--bg:#F2F5F3;--sf:#fff;--ink:#14231D;--mut:#5C6F66;--ln:#D9E2DD;--pri:#1F4D3F;--onp:#fff;--gold:#B8892B;--bad:#B3392B;color-scheme:light}
+@media (prefers-color-scheme:dark){:root{--bg:#0E1713;--sf:#16231D;--ink:#E7EFEA;--mut:#92A69C;--ln:#2A3B33;--pri:#5FB38F;--onp:#0E1713;--gold:#D9AE55;--bad:#E8806F;color-scheme:dark}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font-family:"Hind Siliguri",system-ui,sans-serif;font-size:16px;line-height:1.5;padding-bottom:80px}
+header{max-width:640px;margin:0 auto;padding:16px 16px 10px;border-bottom:3px solid var(--gold);display:flex;align-items:center;gap:10px}
+header h1{margin:0;font-size:18px;color:var(--pri);line-height:1.3;flex:1}
+header small{display:block;color:var(--mut);font-size:13px;font-weight:400}
+main{max-width:640px;margin:0 auto;padding:10px 14px}
+.card{background:var(--sf);border:1px solid var(--ln);border-radius:14px;padding:14px;margin-bottom:10px}
+.stats{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.stat{background:var(--sf);border:1px solid var(--ln);border-radius:14px;padding:14px}
+.stat b{display:block;font-size:28px;color:var(--pri);line-height:1.2}
+.stat span{color:var(--mut);font-size:14px}
+.stat.hero{grid-column:1/-1;background:var(--pri);border:0}
+.stat.hero b,.stat.hero span{color:var(--onp)}
+h2{font-size:17px;margin:18px 4px 8px}
+.row{display:flex;align-items:center;gap:10px;padding:10px 4px;border-bottom:1px solid var(--ln)}
+.row:last-child{border-bottom:0}
+.grow{flex:1;min-width:0}
+.grow small{display:block;color:var(--mut);font-size:13px}
+label{display:block;font-size:14px;color:var(--mut);margin:10px 0 4px}
+input,select{width:100%;font:inherit;color:var(--ink);background:var(--bg);border:1px solid var(--ln);border-radius:10px;padding:10px 12px}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+button{font:inherit;cursor:pointer;border-radius:10px;border:1px solid var(--ln);background:var(--sf);color:var(--ink);padding:8px 14px}
+button.pri{background:var(--pri);color:var(--onp);border-color:var(--pri);font-weight:600}
+button.full{width:100%;margin-top:14px;padding:11px}
+button.bad{color:var(--bad);border-color:var(--bad)}
+.err{color:var(--bad);font-size:14px;margin:8px 0 0}
+.empty{text-align:center;color:var(--mut);padding:22px 8px}
+nav{position:fixed;left:0;right:0;bottom:0;background:var(--sf);border-top:1px solid var(--ln);display:flex;padding-bottom:env(safe-area-inset-bottom,0)}
+nav button{flex:1;border:0;border-radius:0;background:none;padding:13px 4px;color:var(--mut)}
+nav button.on{color:var(--pri);font-weight:700;box-shadow:inset 0 3px 0 var(--gold)}
+.note{font-size:13px;color:var(--mut);margin:14px 4px}
+</style>
+</head>
+<body>
+<header><h1>শাহী মসজিদ জামিয়া কওমিয়া মাদ্রাসা<small>শাহী মসজিদ, বন্দর, নারায়ণগঞ্জ</small></h1><span id="who"></span></header>
+<main id="app"></main>
+<nav id="nav" style="display:none"></nav>
+<script>
+/* ====== শুধু এই দুই লাইন বদলাতে হবে (Supabase → Connect থেকে নিন) ====== */
+const SUPABASE_URL = "NEXT_PUBLIC_SUPABASE_URL=https://feqirmuxutzpqdtswoug.supabase.co";
+const SUPABASE_KEY = "NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY=sb_publishable_lwwHCGjztjMq-mvsU3e36Q_TO7KqI0d";
+/* service_role key এখানে কখনোই বসাবেন না */
+
+const ROLE = {admin:"মুহতামিম", accountant:"হিসাবরক্ষক", teacher:"শিক্ষক", guardian:"অভিভাবক"};
+const RES = {resident:"আবাসিক", non_resident:"অনাবাসিক"};
+const $ = id => document.getElementById(id);
+const esc = t => String(t ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const bn = n => Number(n).toLocaleString("bn-BD");
+let sb = null, me = null, tab = "home", classes = [], students = [], fcls = "", q = "", confirmId = null, msg = "";
+
+async function init() {
+  if (SUPABASE_URL.startsWith("PASTE")) {
+    $("app").innerHTML = '<div class="card">সেটআপ বাকি আছে: ফাইলের শুরুতে SUPABASE_URL ও SUPABASE_KEY বসান।</div>';
+    return;
+  }
+  sb = supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
+  const { data } = await sb.auth.getSession();
+  if (!data.session) return showLogin();
+  await boot(data.session.user);
+}
+
+function showLogin(err) {
+  $("nav").style.display = "none"; $("who").innerHTML = "";
+  $("app").innerHTML = '<div class="card" style="margin-top:20px"><b>লগইন</b>'
+    + '<label for="em">ইমেইল</label><input id="em" type="email" autocomplete="username">'
+    + '<label for="pw">পাসওয়ার্ড</label><input id="pw" type="password" autocomplete="current-password" onkeydown="if(event.key===\'Enter\')login()">'
+    + (err ? '<p class="err">' + esc(err) + '</p>' : "")
+    + '<button class="pri full" onclick="login()">প্রবেশ করুন</button></div>';
+}
+async function login() {
+  const { error } = await sb.auth.signInWithPassword({ email: $("em").value.trim(), password: $("pw").value });
+  if (error) return showLogin("ইমেইল বা পাসওয়ার্ড ঠিক নয়।");
+  init();
+}
+async function logout() { await sb.auth.signOut(); me = null; showLogin(); }
+
+async function boot(user) {
+  const p = await sb.from("profiles").select("*").eq("id", user.id).maybeSingle();
+  me = p.data || { name: user.email, role: "guardian" };
+  const c = await sb.from("classes").select("id,name,sort_order").order("sort_order");
+  classes = c.data || [];
+  await loadStudents();
+  render();
+}
+async function loadStudents() {
+  const { data } = await sb.from("students").select("*, classes(name)").eq("status", "active").order("created_at");
+  students = data || [];
+}
+
+function go(t) { tab = t; confirmId = null; msg = ""; render(); }
+function render() {
+  $("who").innerHTML = '<small style="color:var(--mut)">' + esc(me.name || "") + ' · ' + ROLE[me.role] + '</small> <button onclick="logout()">বের হন</button>';
+  $("nav").style.display = "flex";
+  $("nav").innerHTML = [["home", "হোম"], ["stu", "ছাত্র"]].map(t => '<button class="' + (tab === t[0] ? "on" : "") + '" onclick="go(\'' + t[0] + '\')">' + t[1] + '</button>').join("");
+  $("app").innerHTML = tab === "home" ? home() : stu();
+}
+
+function home() {
+  const res = students.filter(s => s.residence === "resident").length;
+  const rows = classes.map(c => {
+    const k = students.filter(s => s.class_id === c.id).length;
+    return '<div class="row"><div class="grow">' + esc(c.name) + '</div><b>' + bn(k) + '</b></div>';
+  }).join("");
+  return '<div class="stats" style="margin-top:6px"><div class="stat hero"><b>' + bn(students.length) + '</b><span>মোট ছাত্র</span></div>'
+    + '<div class="stat"><b>' + bn(res) + '</b><span>আবাসিক</span></div><div class="stat"><b>' + bn(students.length - res) + '</b><span>অনাবাসিক</span></div></div>'
+    + '<h2>ক্লাসভিত্তিক ছাত্র সংখ্যা</h2><div class="card">' + (rows || '<div class="empty">কোনো ক্লাস নেই।</div>') + '</div>'
+    + '<p class="note">হাজিরা, হিসাব, পরীক্ষা ও মার্কশিট পরের ধাপে যোগ হবে।</p>';
+}
+
+function stu() {
+  const ls = students.filter(s => (!fcls || s.class_id === fcls) && (!q || s.name.toLowerCase().includes(q.toLowerCase())));
+  const isAdmin = me.role === "admin";
+  const copts = '<option value="">সব ক্লাস</option>' + classes.map(c => '<option value="' + c.id + '"' + (c.id === fcls ? " selected" : "") + '>' + esc(c.name) + '</option>').join("");
+  const list = ls.length ? ls.map(s => '<div class="row"><div class="grow"><b>' + esc(s.name) + '</b><small>' + esc(s.classes?.name || "") + ' · ' + RES[s.residence] + ' · অভিভাবক: ' + esc(s.guardian_name || "-") + (s.guardian_phone ? ' · ' + esc(s.guardian_phone) : "") + '</small></div>'
+    + (isAdmin ? '<button class="' + (confirmId === s.id ? "bad" : "") + '" onclick="drop(\'' + s.id + '\')">' + (confirmId === s.id ? "নিশ্চিত করুন" : "বাদ দিন") + '</button>' : "") + '</div>').join("")
+    : '<div class="empty">কোনো ছাত্র পাওয়া যায়নি।</div>';
+  const form = isAdmin ? '<div class="card"><b>নতুন ছাত্র ভর্তি</b>'
+    + '<label for="n">ছাত্রের নাম</label><input id="n">'
+    + '<div class="two"><div><label for="c">ক্লাস</label><select id="c">' + classes.map(c => '<option value="' + c.id + '">' + esc(c.name) + '</option>').join("") + '</select></div>'
+    + '<div><label for="t">থাকার ধরন</label><select id="t"><option value="resident">আবাসিক</option><option value="non_resident">অনাবাসিক</option></select></div></div>'
+    + '<div class="two"><div><label for="g">অভিভাবকের নাম</label><input id="g"></div><div><label for="p">মোবাইল</label><input id="p" type="tel" inputmode="tel"></div></div>'
+    + (msg ? '<p class="err">' + esc(msg) + '</p>' : "")
+    + '<button class="pri full" onclick="addStu()">ছাত্র যোগ করুন</button></div>' : "";
+  return form + '<h2>ছাত্র তালিকা (' + bn(ls.length) + ')</h2><div class="card">'
+    + '<div class="two"><select aria-label="ক্লাস" onchange="fcls=this.value;render()">' + copts + '</select>'
+    + '<input aria-label="খুঁজুন" placeholder="নাম খুঁজুন" value="' + esc(q) + '" oninput="q=this.value;keepFocus()"></div>' + list + '</div>';
+}
+function keepFocus() { const pos = document.activeElement.selectionStart; render(); const i = document.querySelector('input[aria-label="খুঁজুন"]'); i.focus(); i.setSelectionRange(pos, pos); }
+
+async function addStu() {
+  const name = $("n").value.trim();
+  if (!name) { msg = "ছাত্রের নাম লিখুন।"; return render(); }
+  const { error } = await sb.from("students").insert({ name, class_id: $("c").value, residence: $("t").value, guardian_name: $("g").value.trim() || null, guardian_phone: $("p").value.trim() || null });
+  msg = error ? "সংরক্ষণ হয়নি: " + error.message : "";
+  if (!error) await loadStudents();
+  render();
+}
+async function drop(id) {
+  if (confirmId !== id) { confirmId = id; return render(); }
+  await sb.from("students").update({ status: "left" }).eq("id", id);
+  confirmId = null; await loadStudents(); render();
+}
+init();
+</script>
+</body>
+</html>
